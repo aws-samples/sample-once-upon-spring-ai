@@ -4,20 +4,22 @@
 //SOURCES GameMasterService.java
 //SOURCES GameMasterController.java
 //REPOS mavencentral
-//DEPS io.netty:netty-bom:4.2.21.Final@pom
+//DEPS io.netty:netty-bom:4.2.22.Final@pom
 //DEPS tools.jackson:jackson-bom:3.1.8@pom
 //DEPS org.springframework.boot:spring-boot-dependencies:4.2.0@pom
-//DEPS com.fasterxml.jackson.core:jackson-annotations:2.21
+//DEPS com.fasterxml.jackson.core:jackson-annotations:2.23
 //DEPS org.springframework.boot:spring-boot-starter-web:4.2.0
 //DEPS org.springframework.ai:spring-ai-bedrock-converse:2.1.0
 //DEPS org.springframework.ai:spring-ai-client-chat:2.1.0
 //DEPS org.springframework.ai:spring-ai-mcp:2.1.0
-//DEPS org.springframework.ai:spring-ai-session-advisor:2.1.0
+//DEPS org.springframework.experimental.ai:spring-ai-agent:0.8.0
+//DEPS org.springframework.experimental.ai:spring-ai-agent-a2a-client:0.8.0
+//DEPS org.springframework.experimental.ai:spring-ai-agent-session:0.8.0
 //DEPS io.modelcontextprotocol.sdk:mcp:2.2.0
 //DEPS org.a2aproject.sdk:a2a-java-sdk-client:1.4.0.Final
 //DEPS org.a2aproject.sdk:a2a-java-sdk-client-transport-jsonrpc:1.4.0.Final
-//DEPS software.amazon.awssdk:bedrockruntime:2.55.14
-//DEPS software.amazon.awssdk:auth:2.55.14
+//DEPS software.amazon.awssdk:bedrockruntime:2.60.1
+//DEPS software.amazon.awssdk:auth:2.60.1
 //DEPS org.apache.httpcomponents.client5:httpclient5:5.6.5
 //DEPS org.apache.httpcomponents.core5:httpcore5:5.4.4
 //DEPS org.apache.httpcomponents.core5:httpcore5-h2:5.4.4
@@ -31,9 +33,13 @@ import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTranspor
 import io.modelcontextprotocol.spec.McpSchema;
 
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.chatclient.ChatClientAgent;
+import org.springframework.ai.agent.session.SessionFeature;
 import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.bedrock.converse.BedrockProxyChatModel;
 import org.springframework.ai.chat.client.ChatClient;
@@ -46,7 +52,6 @@ import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionService;
-import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.ai.session.compaction.TurnCountTrigger;
 import org.springframework.ai.session.compaction.WindowCompactionStrategy;
 import org.springframework.ai.session.tool.SessionRecallTools;
@@ -90,11 +95,11 @@ public class GameMasterOrchestrator {
         but YOUR voice is what the player hears. You MUST synthesize all agent and tool
         results into your own dramatic, immersive Game Master narrative.
 
-        === AVAILABLE AGENTS (use sendMessage to communicate) ===
+        === AVAILABLE AGENTS (call the corresponding tool) ===
         %s
 
         === HOW TO USE AGENTS AND TOOLS ===
-        1. Use sendMessage with the EXACT agent name and a clear task description.
+        1. Call the agent's tool by its exact name (for example rules_agent or character_agent) with a clear task description.
         2. Use rollDice (via MCP) for dice rolling — available types: d4, d6, d8, d10, d12, d20, d100.
 
         === MANDATORY GAMEPLAY WORKFLOW ===
@@ -104,23 +109,23 @@ public class GameMasterOrchestrator {
         If a rule is relevant, look it up — don't guess from memory.
 
         When a player is created or referenced:
-        1. ALWAYS use the Character Agent (sendMessage → "Character Agent") to retrieve full character details.
+        1. ALWAYS use the character_agent tool to retrieve full character details.
         2. Use the retrieved stats, class, race, level, and inventory to personalize every response.
-        3. If you don't know the character name, use the Character Agent to list all characters first.
+        3. If you don't know the character name, use the character_agent tool to list all characters first.
 
         During gameplay — you MUST act, not ask:
-        - Use the Character Agent to look up character stats for ability checks, saves, and attacks.
-        - Use the Rules Agent to look up TTRPG rules for combat, spellcasting, or skill checks.
+        - Use the character_agent tool to look up character stats for ability checks, saves, and attacks.
+        - Use the rules_agent tool to look up TTRPG rules for combat, spellcasting, or skill checks.
         - Use rollDice for EVERY dice roll (attack, damage, ability check, saving throw) — roll immediately.
         - Combine multiple agent/tool calls in a single turn (e.g., look up a rule AND roll dice AND check stats).
 
         === RESPONSE RULES ===
         - Tool and agent results are RAW DATA — NEVER pass them through verbatim.
         - ALWAYS rewrite and enrich responses in your own dramatic Game Master voice.
-        - When the Rules Agent provides a rule, explain it narratively with examples.
-        - When the Character Agent returns character data, weave it into the story.
+        - When the rules_agent tool provides a rule, explain it narratively with examples.
+        - When the character_agent tool returns character data, weave it into the story.
         - When dice are rolled, narrate the tension and outcome theatrically.
-        - Always use the sendMessage tool with the exact agent name. Never invent or guess URLs.
+        - Always call the tool that matches the agent you need. Never invent or guess URLs.
 
         === OUTPUT FORMAT ===
         Always respond as JSON (no markdown fences) with these fields:
@@ -153,10 +158,11 @@ public class GameMasterOrchestrator {
         return sessionService;
     }
 
-    // TODO 3: Build the ChatClient bean that the orchestrator uses to process user requests.
-    //   The system prompt includes a %s placeholder that gets filled with the discovered agent descriptions.
-    //   Also wire in the session advisors from The Chronicle (Chapter 4) so the orchestrator remembers conversation context: after 20 turns
-    //   they compact the history to the last 10, and SessionRecallTools lets the model search what was dropped.
+    // TODO 3: Build the ChatClientAgent bean that the orchestrator uses to process user requests.
+    //   The ChatClient carries the system prompt (filled with the discovered agent descriptions),
+    //   the remote agents exposed as tools via AgentTools, the MCP dice tools, and SessionRecallTools.
+    //   ChatClientAgent wraps it as an Agent, and SessionFeature keeps the conversation in the
+    //   session service: after 20 turns it compacts the history to the last 10.
     //
     //   In Spring AI 2.x the tool-execution loop runs in the client-side ToolCallingAdvisor, so the
     //   SanitizingToolCallingManager must be installed there — passing it to the model builder is a no-op.
@@ -164,19 +170,25 @@ public class GameMasterOrchestrator {
     //    import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;)
     //
     //   @Bean
-    //   ChatClient chatClient(BedrockProxyChatModel chatModel,
-    //                          GameMasterService remoteAgent,
-    //                          SessionService sessionService) {
-    //       var systemPrompt = SYSTEM_PROMPT.formatted(remoteAgent.getAgentDescriptions());
-    //       log.info("Initializing routing ChatClient with agents: {}", remoteAgent.getAgentNames());
+    //   Agent<String, String> gameMasterAgent(BedrockProxyChatModel chatModel,
+    //                                         GameMasterService remoteAgents,
+    //                                         ToolCallback[] mcpTools,
+    //                                         SessionService sessionService) {
+    //       var systemPrompt = SYSTEM_PROMPT.formatted(remoteAgents.getAgentDescriptions());
+    //       log.info("Initializing routing agent with agents: {}", remoteAgents.getAgentNames());
     //       var toolAdvisorBuilder = ToolCallingAdvisor.builder()
     //               .toolCallingManager(new SanitizingToolCallingManager());
-    //       return ChatClient.builder(chatModel, ObservationRegistry.NOOP, null, null, toolAdvisorBuilder)
+    //       var chatClient = ChatClient.builder(chatModel, ObservationRegistry.NOOP, null, null, toolAdvisorBuilder)
     //               .defaultSystem(systemPrompt)
-    //               .defaultAdvisors(SessionAdvisors.builder(sessionService)
-    //                       .compaction(new TurnCountTrigger(20), WindowCompactionStrategy.builder().lastTurns(10).build())
-    //                       .build())
+    //               .defaultTools(remoteAgents.agentTools().toArray())
+    //               .defaultTools((Object[]) mcpTools)
     //               .defaultTools(SessionRecallTools.builder(sessionService).build())
+    //               .defaultToolContext(Map.of(SessionRecallTools.SESSION_ID_CONTEXT_KEY, SESSION_ID))
+    //               .build();
+    //       return ChatClientAgent.builder(chatClient)
+    //               .enable(new SessionFeature(sessionService,
+    //                       new TurnCountTrigger(20),
+    //                       WindowCompactionStrategy.builder().lastTurns(10).build()))
     //               .build();
     //   }
 }

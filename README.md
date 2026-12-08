@@ -50,9 +50,10 @@ Your journey through the realms of AI agents is carefully structured as a progre
 ### 🏰 [Chapter 6: The Council of Agents - A2A Mastery](chapter6/)
 **Command multiple agents in perfect harmony**
 - Build a complete multi-agent TTRPG system with character inventory management
-- Master Agent-to-Agent (A2A) communication with `AgentCard` and `AgentExecutor`
+- Expose `ChatClientAgent`s over A2A with `AgentExecutorAdapter` and `ConvertingAgent`
+- Call remote agents with `A2ARemoteAgent` and expose them to the model with `AgentTools`
 - Orchestrate specialized agents (Rules, Character, Game Master) working together
-- Reuse The Chronicle's session memory in the orchestrator
+- Reuse The Chronicle's session memory with `SessionFeature` in the orchestrator
 - Combine A2A, MCP, and RAG in a single architecture
 
 ## 🗺️ Choose Your Path
@@ -192,6 +193,10 @@ Spring AI is a powerful framework for creating AI-powered applications in Java -
 ### 📖 The Sacred Terminology
 
 - 🤖 **ChatClient**: The central abstraction for interacting with an AI model in Spring AI
+- 🕵️ **Agent<I, O>**: The type-safe agent abstraction introduced by Spring AI Agent
+- 🧩 **ChatClientAgent / A2ARemoteAgent**: Adapt a `ChatClient` into an agent, or call a remote A2A agent as one
+- 🔧 **AgentTools**: Expose any agent as a tool the model can decide to call
+- 🔁 **SessionFeature**: Keep an agent's conversation in a `SessionService`, with compaction
 - 🔧 **@Tool**: Annotation that transforms a Java method into a callable AI function
 - 📋 **System Prompt**: The character sheet defining your agent's personality and behavior
 - 🧠 **ChatModel**: The bridge to the AI provider (Bedrock, OpenAI, etc.)
@@ -224,15 +229,15 @@ sample-once-upon-spring-ai/
 └── chapter6/                          # 🏰 The Council of Agents (A2A)
     ├── agents/
     │   ├── rules/
-    │   │   ├── RulesAgent.java                 # TTRPG rules lookup agent with RAG
+    │   │   ├── RulesAgent.java                 # Rules agent exposed over A2A with AgentExecutorAdapter
     │   │   └── RulesTools.java                 # PDF knowledge base search tools
     │   ├── character/
-    │   │   ├── CharacterAgent.java             # Character management agent
+    │   │   ├── CharacterAgent.java             # Character agent exposed over A2A with AgentExecutorAdapter
     │   │   ├── CharacterTools.java             # Character CRUD & inventory tools
     │   │   └── characters.json                 # Persistent character storage
     │   └── gamemaster/
-    │       ├── GameMasterOrchestrator.java     # Spring Boot app with A2A + MCP
-    │       ├── GameMasterService.java          # Agent discovery & orchestration
+    │       ├── GameMasterOrchestrator.java     # Spring Boot app with ChatClientAgent + SessionFeature
+    │       ├── GameMasterService.java          # A2A remote agents exposed as tools with AgentTools
     │       └── GameMasterController.java       # REST API endpoints
     ├── test/
     │   └── test.http                           # HTTP test requests
@@ -290,7 +295,8 @@ can dive into whatever caught your interest.
 
 - 📖 **[Spring AI Reference Documentation](https://docs.spring.io/spring-ai/reference/)** — the complete guide
 - 🤖 **[ChatClient API](https://docs.spring.io/spring-ai/reference/api/chatclient.html)** — fluent prompts, system prompts, entity mapping
-- 🧩 **[Advisors API](https://docs.spring.io/spring-ai/reference/api/advisors.html)** — the interceptor chain behind memory, RAG, and logging (Chapters 4 to 6 use `SessionAdvisors`)
+- 🕵️ **[Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent)** — type-safe `Agent<I, O>`, `ChatClientAgent`, `AgentTools`, graph workflows and A2A integration (Chapter 6)
+- 🧩 **[Advisors API](https://docs.spring.io/spring-ai/reference/api/advisors.html)** — the interceptor chain behind memory, RAG, and logging (Chapters 4 and 5 use `SessionAdvisors`; Chapter 6 uses `SessionFeature`)
 - 🔧 **[Tool Calling](https://docs.spring.io/spring-ai/reference/api/tools.html)** — the full `@Tool` / `@ToolParam` model from Chapters 3–4
 - 📚 **[Retrieval-Augmented Generation (RAG)](https://docs.spring.io/spring-ai/reference/api/retrieval-augmented-generation.html)** — the patterns behind Chapter 6's rules agent
 - 🗂️ **[Vector Stores](https://docs.spring.io/spring-ai/reference/api/vectordbs.html)** — swap the in-memory `SimpleVectorStore` for OpenSearch, pgvector, and more

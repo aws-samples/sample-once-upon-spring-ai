@@ -6,7 +6,10 @@ import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.AgentSkill;
 
-import org.springaicommunity.a2a.server.executor.DefaultAgentExecutor;
+import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.a2a.server.AgentExecutorAdapter;
+import org.springframework.ai.agent.a2a.server.ConvertingAgent;
+import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.bedrock.converse.BedrockProxyChatModel;
 import org.springframework.ai.chat.client.ChatClient;
@@ -56,14 +59,16 @@ public class CharacterAgent {
     }
 
     // TODO 2: Create an AgentCard bean describing this agent's character management capabilities.
-    //   Follow the same pattern as the Rules Agent, but with character-specific skills:
+    //   Follow the same pattern as the Rules Agent, but with character-specific skills.
+    //   Keep the agent name tool-safe ("character_agent"): the Game Master exposes this
+    //   agent as a tool, and tool names must match [a-zA-Z0-9_-]+.
     //
     //   @Bean
     //   AgentCard agentCard(@Value("${server.port:8001}") int port,
     //                       @Value("${server.servlet.context-path:/a2a}") String contextPath) {
     //       return AgentCard.builder()
-    //               .name("Character Agent")
-    //               .description("Specialized TTRPG character management agent...")
+    //               .name("character_agent")
+    //               .description("Specialized TTRPG character management agent. Use for character creation, lookup, listing and inventory updates.")
     //               .supportedInterfaces(List.of(new AgentInterface("JSONRPC", "http://localhost:" + port + contextPath + "/")))
     //               .version("1.0.0")
     //               .capabilities(AgentCapabilities.builder().streaming(false).build())
@@ -103,8 +108,9 @@ public class CharacterAgent {
     //               .build();
     //   }
 
-    // TODO 3: Create an AgentExecutor bean that wires the ChatClient with the CharacterTools.
-    //   Same pattern as the Rules Agent, but using CharacterTools instead of RulesTools:
+    // TODO 3: Create an AgentExecutor bean that runs a ChatClientAgent with the CharacterTools.
+    //   Same pattern as the Rules Agent: ChatClientAgent exposes the ChatClient as an Agent,
+    //   ConvertingAgent adapts it to A2A parts/artifacts, and AgentExecutorAdapter serves it.
     //
     //   @Bean
     //   AgentExecutor agentExecutor(BedrockProxyChatModel chatModel, CharacterTools characterTools) {
@@ -112,11 +118,8 @@ public class CharacterAgent {
     //               .defaultSystem(SYSTEM_PROMPT)
     //               .defaultTools(characterTools)
     //               .build();
-    //
-    //       return new DefaultAgentExecutor(chatClient, (chat, requestContext) -> {
-    //           String userMessage = DefaultAgentExecutor.extractTextFromMessage(requestContext.getMessage());
-    //           return chat.prompt().user(userMessage).call().content();
-    //       });
+    //       Agent<String, String> agent = ChatClientAgent.builder(chatClient).build();
+    //       return new AgentExecutorAdapter(ConvertingAgent.builder(agent).build());
     //   }
 }
 
