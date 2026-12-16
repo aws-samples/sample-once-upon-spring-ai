@@ -9,7 +9,10 @@ import io.micrometer.observation.ObservationRegistry;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.a2a.server.executor.DefaultAgentExecutor;
+import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.a2a.server.AgentExecutorAdapter;
+import org.springframework.ai.agent.a2a.server.ConvertingAgent;
+import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.bedrock.converse.BedrockProxyChatModel;
 import org.springframework.ai.bedrock.titan.BedrockTitanEmbeddingModel;
@@ -69,12 +72,25 @@ public class RulesAgent {
     //   The AgentCard is published at /.well-known/agent-card.json so other agents can discover you.
     //   Use AgentCard.builder() to set: name, description, supportedInterfaces (one JSONRPC AgentInterface
     //   with the agent URL), version, capabilities, I/O modes, and skills.
+    //   A good description is "TTRPG 5e rules expert. Use to look up combat, spellcasting and skill rules with page references."
     //   Inject the port and context path via @Value to construct the URL dynamically.
     //   Define at least one AgentSkill for rules lookup with an id, name, description, tags, and examples.
+    //   Use a tool-safe agent name such as "rules_agent" — the Game Master exposes this
+    //   agent as a tool, and tool names must match [a-zA-Z0-9_-]+.
 
-    // TODO 3: Create an AgentExecutor bean that wires the ChatClient with the RulesTools.
-    //   Wire a ChatClient with the SYSTEM_PROMPT and RulesTools, then wrap it in a DefaultAgentExecutor.
-    //   The executor's lambda should extract the user message text and invoke the ChatClient.
+    // TODO 3: Create an AgentExecutor bean that runs a ChatClientAgent with the RulesTools.
+    //   ChatClientAgent exposes the ChatClient as an Agent<String, String>. ConvertingAgent
+    //   adapts it to the A2A parts/artifacts types, and AgentExecutorAdapter serves it over A2A.
+    //
+    //   @Bean
+    //   AgentExecutor agentExecutor(BedrockProxyChatModel chatModel, RulesTools rulesTools) {
+    //       var chatClient = ChatClient.builder(chatModel)
+    //               .defaultSystem(SYSTEM_PROMPT)
+    //               .defaultTools(rulesTools)
+    //               .build();
+    //       Agent<String, String> agent = ChatClientAgent.builder(chatClient).build();
+    //       return new AgentExecutorAdapter(ConvertingAgent.builder(agent).build());
+    //   }
 }
 
 /// Vector store configuration — loads the knowledge base from classpath

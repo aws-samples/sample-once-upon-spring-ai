@@ -4,18 +4,20 @@
 //SOURCES RulesTools.java
 //FILES gm_knowledge_base.json=./../../utils/gm_knowledge_base.json
 //REPOS mavencentral
-//DEPS io.netty:netty-bom:4.2.21.Final@pom
+//DEPS io.netty:netty-bom:4.2.22.Final@pom
 //DEPS tools.jackson:jackson-bom:3.1.8@pom
 //DEPS org.springframework.boot:spring-boot-dependencies:4.2.0@pom
-//DEPS com.fasterxml.jackson.core:jackson-annotations:2.21
+//DEPS com.fasterxml.jackson.core:jackson-annotations:2.23
 //DEPS org.springframework.boot:spring-boot-starter-web:4.2.0
 //DEPS org.springframework.ai:spring-ai-bedrock-converse:2.1.0
 //DEPS org.springframework.ai:spring-ai-client-chat:2.1.0
 //DEPS org.springframework.ai:spring-ai-vector-store:2.1.0
 //DEPS org.springframework.ai:spring-ai-bedrock:2.1.0
 //DEPS org.springaicommunity:spring-ai-a2a-server-autoconfigure:0.4.0
-//DEPS software.amazon.awssdk:bedrockruntime:2.55.14
-//DEPS software.amazon.awssdk:auth:2.55.14
+//DEPS org.springframework.experimental.ai:spring-ai-agent:0.8.0
+//DEPS org.springframework.experimental.ai:spring-ai-agent-a2a-server:0.8.0
+//DEPS software.amazon.awssdk:bedrockruntime:2.60.1
+//DEPS software.amazon.awssdk:auth:2.60.1
 //DEPS org.apache.httpcomponents.client5:httpclient5:5.6.5
 //DEPS org.apache.httpcomponents.core5:httpcore5:5.4.4
 //DEPS org.apache.httpcomponents.core5:httpcore5-h2:5.4.4
@@ -33,7 +35,10 @@ import io.micrometer.observation.ObservationRegistry;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.a2a.server.executor.DefaultAgentExecutor;
+import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.a2a.server.AgentExecutorAdapter;
+import org.springframework.ai.agent.a2a.server.ConvertingAgent;
+import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.bedrock.converse.BedrockProxyChatModel;
 import org.springframework.ai.bedrock.titan.BedrockTitanEmbeddingModel;
@@ -93,12 +98,25 @@ public class RulesAgent {
     //   The AgentCard is published at /.well-known/agent-card.json so other agents can discover you.
     //   Use AgentCard.builder() to set: name, description, supportedInterfaces (one JSONRPC AgentInterface
     //   with the agent URL), version, capabilities, I/O modes, and skills.
+    //   A good description is "TTRPG 5e rules expert. Use to look up combat, spellcasting and skill rules with page references."
     //   Inject the port and context path via @Value to construct the URL dynamically.
     //   Define at least one AgentSkill for rules lookup with an id, name, description, tags, and examples.
+    //   Use a tool-safe agent name such as "rules_agent" — the Game Master exposes this
+    //   agent as a tool, and tool names must match [a-zA-Z0-9_-]+.
 
-    // TODO 3: Create an AgentExecutor bean that wires the ChatClient with the RulesTools.
-    //   Wire a ChatClient with the SYSTEM_PROMPT and RulesTools, then wrap it in a DefaultAgentExecutor.
-    //   The executor's lambda should extract the user message text and invoke the ChatClient.
+    // TODO 3: Create an AgentExecutor bean that runs a ChatClientAgent with the RulesTools.
+    //   ChatClientAgent exposes the ChatClient as an Agent<String, String>. ConvertingAgent
+    //   adapts it to the A2A parts/artifacts types, and AgentExecutorAdapter serves it over A2A.
+    //
+    //   @Bean
+    //   AgentExecutor agentExecutor(BedrockProxyChatModel chatModel, RulesTools rulesTools) {
+    //       var chatClient = ChatClient.builder(chatModel)
+    //               .defaultSystem(SYSTEM_PROMPT)
+    //               .defaultTools(rulesTools)
+    //               .build();
+    //       Agent<String, String> agent = ChatClientAgent.builder(chatClient).build();
+    //       return new AgentExecutorAdapter(ConvertingAgent.builder(agent).build());
+    //   }
 }
 
 /// Vector store configuration — loads the knowledge base from classpath
