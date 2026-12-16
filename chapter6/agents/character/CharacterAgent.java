@@ -3,16 +3,18 @@
 //JAVA 25+
 //SOURCES CharacterTools.java
 //REPOS mavencentral
-//DEPS io.netty:netty-bom:4.2.21.Final@pom
+//DEPS io.netty:netty-bom:4.2.22.Final@pom
 //DEPS tools.jackson:jackson-bom:3.1.8@pom
 //DEPS org.springframework.boot:spring-boot-dependencies:4.2.0@pom
+//DEPS com.fasterxml.jackson.core:jackson-annotations:2.23
 //DEPS org.springframework.boot:spring-boot-starter-web:4.2.0
-//DEPS com.fasterxml.jackson.core:jackson-annotations:2.21
 //DEPS org.springframework.ai:spring-ai-bedrock-converse:2.1.0
 //DEPS org.springframework.ai:spring-ai-client-chat:2.1.0
 //DEPS org.springaicommunity:spring-ai-a2a-server-autoconfigure:0.4.0
-//DEPS software.amazon.awssdk:bedrockruntime:2.55.14
-//DEPS software.amazon.awssdk:auth:2.55.14
+//DEPS org.springframework.experimental.ai:spring-ai-agent:0.8.0
+//DEPS org.springframework.experimental.ai:spring-ai-agent-a2a-server:0.8.0
+//DEPS software.amazon.awssdk:bedrockruntime:2.60.1
+//DEPS software.amazon.awssdk:auth:2.60.1
 //DEPS org.apache.httpcomponents.client5:httpclient5:5.6.5
 //DEPS org.apache.httpcomponents.core5:httpcore5:5.4.4
 //DEPS org.apache.httpcomponents.core5:httpcore5-h2:5.4.4
@@ -27,7 +29,10 @@ import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.AgentSkill;
 
-import org.springaicommunity.a2a.server.executor.DefaultAgentExecutor;
+import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.a2a.server.AgentExecutorAdapter;
+import org.springframework.ai.agent.a2a.server.ConvertingAgent;
+import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.bedrock.converse.BedrockProxyChatModel;
 import org.springframework.ai.chat.client.ChatClient;
@@ -80,7 +85,7 @@ public class CharacterAgent {
     AgentCard agentCard(@Value("${server.port:8001}") int port,
                         @Value("${server.servlet.context-path:/a2a}") String contextPath) {
         return AgentCard.builder()
-                .name("Character Agent")
+                .name("character_agent")
                 .description("""
                     Specialized TTRPG character management agent that handles character creation, storage, and retrieval.
                     Creates new characters with proper ability score generation (4d6 drop lowest), manages character data
@@ -125,7 +130,7 @@ public class CharacterAgent {
                 .build();
     }
 
-    // Step 3: Wire a ChatClient + CharacterTools into a DefaultAgentExecutor — that's how A2A invokes us.
+    // Step 3: Wire a ChatClient + CharacterTools into a ChatClientAgent served over A2A — that's how A2A invokes us.
     @Bean
     AgentExecutor agentExecutor(BedrockProxyChatModel chatModel, CharacterTools characterTools) {
         var chatClient = ChatClient.builder(chatModel)
@@ -133,10 +138,8 @@ public class CharacterAgent {
                 .defaultTools(characterTools)
                 .build();
 
-        return new DefaultAgentExecutor(chatClient, (chat, requestContext) -> {
-            String userMessage = DefaultAgentExecutor.extractTextFromMessage(requestContext.getMessage());
-            return chat.prompt().user(userMessage).call().content();
-        });
+        Agent<String, String> agent = ChatClientAgent.builder(chatClient).build();
+        return new AgentExecutorAdapter(ConvertingAgent.builder(agent).build());
     }
 }
 

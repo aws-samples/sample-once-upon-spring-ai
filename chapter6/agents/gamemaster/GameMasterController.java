@@ -8,10 +8,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.session.advisor.SessionAdvisors;
-import org.springframework.ai.session.tool.SessionRecallTools;
-import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.RunIdentification;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,9 +48,8 @@ class GameMasterController {
 
     private static final Logger log = LoggerFactory.getLogger("GameMasterController");
 
-    private final ChatClient chatClient;
+    private final Agent<String, String> gameMasterAgent;
     private final GameMasterService remoteAgent;
-    private final ToolCallback[] mcpTools;
     // Jackson 3, the same Jackson Spring Boot 4 uses to write responses, so @JsonNaming applies both ways.
     private final ObjectMapper mapper = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -60,11 +57,9 @@ class GameMasterController {
     private final List<Map<String, String>> conversationHistory =
             Collections.synchronizedList(new ArrayList<>());
 
-    GameMasterController(ChatClient chatClient, GameMasterService remoteAgent,
-                         ToolCallback[] mcpTools) {
-        this.chatClient = chatClient;
+    GameMasterController(Agent<String, String> gameMasterAgent, GameMasterService remoteAgent) {
+        this.gameMasterAgent = gameMasterAgent;
         this.remoteAgent = remoteAgent;
-        this.mcpTools = mcpTools;
     }
 
     @GetMapping("/health")
@@ -80,7 +75,7 @@ class GameMasterController {
     @GetMapping("/user/{userName}")
     Object getUser(@PathVariable String userName) {
         try {
-            var result = remoteAgent.sendMessage("Character Agent", """
+            var result = remoteAgent.sendMessage("character_agent", """
                     Find the character named %s using the findCharacterByName tool.
                     Respond with ONLY the raw JSON object returned by the tool — no prose,
                     no markdown code fences, no commentary. The response MUST start with {
@@ -109,14 +104,10 @@ class GameMasterController {
         conversationHistory.add(Map.of("role", "user", "content", request.question()));
 
         try {
-            var content = chatClient.prompt()
-                    .user(request.question())
-                    .advisors(SessionAdvisors.session(GameMasterOrchestrator.SESSION_ID))
-                    .toolContext(Map.of(SessionRecallTools.SESSION_ID_CONTEXT_KEY, GameMasterOrchestrator.SESSION_ID))
-                    .tools(remoteAgent)
-                    .tools((Object[]) mcpTools)
-                    .call()
-                    .content();
+            var content = gameMasterAgent
+                    .result(request.question(),
+                            RunIdentification.forSession(GameMasterOrchestrator.SESSION_ID))
+                    .output();
 
             log.info("Orchestrator response ready");
 
