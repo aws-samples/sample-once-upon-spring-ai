@@ -48,6 +48,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.InMemorySessionRepository;
@@ -229,6 +230,8 @@ class McpClientConfig {
     //           log.info("MCP tools discovered: {}", tools);
     //           return SyncMcpToolCallbackProvider.builder()
     //                   .mcpClients(client)
+    //                   // ChatClientAgent puts its ExecutionContext in the tool context; MCP must not forward it as _meta.
+    //                   .toolContextToMcpMetaConverter(ToolContextToMcpMetaConverter.noOp())
     //                   .build()
     //                   .getToolCallbacks();
     //       } catch (Exception e) {
